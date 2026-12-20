@@ -81,14 +81,14 @@ class Bridge(QObject):
                 elif action=='window_close':self.window.close()
                 elif action!='window_state':raise ValueError('不支持的窗口操作')
                 self.send(request_id,{'maximized':self.window.isMaximized()});return
-            if action in ('choose_archive','choose_output','choose_storage','choose_cache','choose_diagnostics'):
-                title={'choose_archive':'选择已解密备份','choose_output':'选择导出位置','choose_storage':'选择微信账号数据目录','choose_cache':'选择缓存位置','choose_diagnostics':'选择诊断文件保存位置'}[action]
+            if action in ('choose_archive','choose_output','choose_storage','choose_cache','choose_diagnostics','choose_scheduled_archive'):
+                title={'choose_archive':'选择已解密备份','choose_output':'选择导出位置','choose_storage':'选择微信账号数据目录','choose_cache':'选择缓存位置','choose_diagnostics':'选择诊断文件保存位置','choose_scheduled_archive':'选择要定时更新的 HTML 归档'}[action]
                 folder=QFileDialog.getExistingDirectory(self.window,title)
                 if not folder:
                     self.send(request_id, {'cancelled':True}); return
                 if action=='choose_output':
                     self.send(request_id,self.service.set_export_directory(folder)); return
-                selected={'choose_archive':'import_path','choose_storage':'storage_path','choose_cache':'cache_path','choose_diagnostics':'diagnostics_path'}
+                selected={'choose_archive':'import_path','choose_storage':'storage_path','choose_cache':'cache_path','choose_diagnostics':'diagnostics_path','choose_scheduled_archive':'scheduled_path'}
                 action, payload=selected[action],{'path':folder,'id':payload.get('id')}
             if action in ('open_export','open_task_folder','open_output'):
                 if action=='open_task_folder' and os.name=='nt':
@@ -116,6 +116,7 @@ class Bridge(QObject):
                     if a=='import_path': result=self.service.import_archive(p['path'])
                     elif a=='storage_path': result=self.service.add_storage(p['path'])
                     elif a=='cache_path': result=self.service.storage_job('storage_migrate',p['path'])
+                    elif a=='scheduled_path': result=self.service.scheduler.pick_folder(p['path'])
                     elif a=='diagnostics_path':
                         from core.diagnostics import write_report
                         result=write_report(self.service,p['path'],p.get('id'))
@@ -194,6 +195,7 @@ def main():
         QMessageBox.critical(None, 'Moect 启动失败', str(exc))
         return 1
     if args.demo: service.demo()
+    elif not args.smoke: service.start_scheduler()
     window=Window(service); window.show()
     if args.smoke:
         from tests.ui_smoke import run

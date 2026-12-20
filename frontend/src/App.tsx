@@ -10,7 +10,7 @@ import {revealTheme} from './themeReveal'
 import {ThemeToggleIcon} from './ThemeToggleIcon'
 import './theme-toggle.css'
 import {motion,AnimatePresence} from 'framer-motion'
-import {Activity,Check,MessageCircle,Zap,Settings,HelpCircle,PanelLeftClose,PanelLeftOpen,RefreshCw,LogOut,Sticker,Images,Bookmark} from 'lucide-react'
+import {Activity,Check,MessageCircle,Zap,Settings,HelpCircle,PanelLeftClose,PanelLeftOpen,RefreshCw,LogOut,Sticker,Images,Bookmark,CalendarClock} from 'lucide-react'
 import {Button} from '@/components/ui/button'
 import {WindowDragRegion,WindowControls} from '@/components/ui/window-controls'
 import {Avatar,AvatarFallback,AvatarImage} from '@/components/ui/avatar'
@@ -27,6 +27,7 @@ import type {SessionTaskStats} from '@/lib/session-sort'
 import {call,ready} from './native'
 import {TaskRow,TASK_PROGRESS_MS} from './TaskRow'
 import {TasksPage} from './TasksPage'
+import {ScheduledExportsPage} from './ScheduledExportsPage'
 import {useHiddenSessions} from './HiddenSessions'
 import {useIncrementalExport} from './IncrementalExportDialog'
 import {AccountAssetsPage} from './AccountAssetsPage'
@@ -36,7 +37,7 @@ import {OnlineCenter} from './OnlineCenter'
 import {useAssetTutorial} from './AssetTutorial'
 import {ImageRecoveryHelp} from './ImageRecoveryHelp'
 
-const titles:Record<string,string>={overview:'概览',sessions:'会话',tasks:'任务',stickers:'表情包',moments:'朋友圈',settings:'设置',about:'关于',favorites:'收藏'}
+const titles:Record<string,string>={overview:'概览',sessions:'会话',tasks:'任务',schedules:'定时更新',stickers:'表情包',moments:'朋友圈',settings:'设置',about:'关于',favorites:'收藏'}
 const active=(status:string)=>status==='queued'||status==='running'
 const report=(error:any)=>toast.error('操作未完成',{description:error.message,duration:Infinity})
 
@@ -369,7 +370,7 @@ export function App(){
   const tutorialOpen=onboarding.open||assetOverlayOpen||mcpTutorialOpen
   const tasks=state.tasks,exports=tasks.filter((t:any)=>t.kind==='export'),stats={total:exports.length,running:exports.filter((t:any)=>active(t.status)).length,completed:exports.filter((t:any)=>t.status==='completed').length}
   const overviewStats=state.library?stats:{total:0,running:0,completed:0}
-  const nav=[{id:'overview',label:'概览',icon:Activity},{id:'sessions',label:'会话',icon:MessageCircle},{id:'tasks',label:'任务',icon:Zap},{id:'stickers',label:'表情包',icon:Sticker},{id:'moments',label:'朋友圈',icon:Images},{id:'favorites',label:'收藏',icon:Bookmark}]
+  const nav=[{id:'overview',label:'概览',icon:Activity},{id:'sessions',label:'会话',icon:MessageCircle},{id:'tasks',label:'任务',icon:Zap},{id:'schedules',label:'定时更新',icon:CalendarClock},{id:'stickers',label:'表情包',icon:Sticker},{id:'moments',label:'朋友圈',icon:Images},{id:'favorites',label:'收藏',icon:Bookmark}]
   const bottom=[{id:'settings',label:'设置',icon:Settings},{id:'about',label:'关于',icon:HelpCircle}]
   const navButton=(item:any)=>{const Icon=item.icon;return <motion.button key={item.id} id={`nav-${item.id}`} onClick={()=>setTab(item.id)} className={`w-full flex items-center gap-2.5 px-2 py-[6px] text-[14px] font-medium rounded-lg transition-colors ${tab===item.id?'text-primary bg-primary/10':'text-muted-foreground hover:text-foreground hover:bg-black/[0.04] dark:hover:bg-white/[0.04]'}`}><Icon className="w-[18px] h-[18px] flex-shrink-0"/><span className="truncate">{item.label}</span>{item.id==='tasks'&&stats.running>0&&<Loader size={12} className="ml-auto text-blue-600"/>}</motion.button>}
   const deleteTask=(t:any)=>toast.info('删除这条任务记录？',{description:t.title+' · 导出的文件仍会保留',duration:Infinity,action:{label:'删除记录',onClick:()=>nativeAction('delete_task',{id:t.id})}})
@@ -380,6 +381,7 @@ export function App(){
   {onboarding.checked&&!onboarding.open&&(tab==='stickers'||tab==='moments')&&<AccountAssetsPage key={tab+'-'+state.session_scope} kind={tab} library={state.library} busy={startingImageRecovery||tasks.some((t:any)=>['connect','refresh_assets','recover_images'].includes(t.kind)&&active(t.status))} timelineHelpHidden={state.moments_timeline_help_hidden} onHideTimelineHelp={()=>hideAssetHelp('moments_timeline_help_hidden')} onConnect={openConnect} onExportQueued={()=>{setTab('tasks');void refresh()}} onRefreshQueued={()=>void refresh()} onTutorialChange={setAssetOverlayOpen} onRecoverImages={requestImageRecovery}/>}
   {onboarding.checked&&!onboarding.open&&tab==='favorites'&&<FavoritesPage key={state.session_scope} library={state.library} busy={startingImageRecovery||tasks.some((t:any)=>['connect','refresh_assets','recover_images'].includes(t.kind)&&active(t.status))} helpHidden={state.favorites_help_hidden} onHideHelp={()=>hideAssetHelp('favorites_help_hidden')} onConnect={openConnect} onExportQueued={()=>{setTab('tasks');void refresh()}} onRefreshQueued={()=>void refresh()} onOverlayChange={setAssetOverlayOpen} onRecoverImages={requestImageRecovery}/>}
   {tab==='tasks'&&<TasksPage tasks={tasks} onAction={(action,id)=>void nativeAction(action,{id})} onDelete={deleteTask} onChanged={update} onIncremental={openIncremental}/>}
+  {tab==='schedules'&&<ScheduledExportsPage tasks={tasks} connected={!!state.library&&!state.library.demo} onOpenTasks={()=>setTab('tasks')}/>}
   {tab==='settings'&&<SettingsPage state={state} changingAppearance={changingAppearance} onTheme={theme} onAccent={accent} onAction={action=>void nativeAction(action)} onConnect={openConnect} onImport={importArchive} onShowHidden={showList} onDemo={demo} onTutorial={onboarding.show} mcpTutorialOpen={mcpTutorialOpen} onMcpTutorialChange={setMcpTutorialOpen} onStorageChanged={async()=>{const next=await call('state');update(next);if(!next.library)resetSessionView();else if(!next.storage_busy)await load()}} onError={report}/> }
   {tab==='about'&&<AboutPage version={state.version} onSource={name=>void nativeAction('source',{name})}/> }
   </div></div></div>

@@ -154,7 +154,7 @@ export function TaskRow({task:t,compact=false,onAction,onDelete,onIncremental}:{
       className="flex min-w-0 items-center gap-1.5 rounded text-left text-sm font-medium text-foreground hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">
       <ChevronDown aria-hidden="true" className={'size-3.5 shrink-0 text-muted-foreground transition-transform '+(expanded?'':'-rotate-90')}/>
       <span className="truncate">{t.title}</span>
-    </button>:<span className="text-sm font-medium text-foreground truncate">{t.title}</span>}{badge}{t.demo&&<Badge variant="secondary">演示</Badge>}
+    </button>:<span className="text-sm font-medium text-foreground truncate">{t.title}</span>}{badge}{t.scheduled&&<Badge variant="secondary" className="text-[11px] px-1.5 py-0 rounded-full" title={'定时任务 · '+t.scheduled}>定时</Badge>}{t.demo&&<Badge variant="secondary">演示</Badge>}
    </div>
    <div className={compact?'flex items-center gap-3 text-xs text-muted-foreground':'mt-0.5 flex flex-wrap items-center gap-3 text-xs text-muted-foreground/50'}>{metadata}</div>
    {active(t.status)&&<div className="mt-1.5 flex items-center gap-2"><Progress value={t.progress} className="h-1.5 rounded-full flex-1 max-w-[240px]"/><span className="text-xs font-medium text-muted-foreground/50 tabular-nums">{t.progress}%</span></div>}
