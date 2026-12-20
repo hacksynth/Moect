@@ -430,89 +430,105 @@ export interface WebSocketTaskResyncMessage {
 }
 
 // Scheduled Export Types
+// 定时增量更新：按时刷新微信快照，再为所选 HTML 归档补充新消息（core/scheduled.py）。
+export type ScheduleType = 'daily' | 'weekly' | 'monthly' | 'custom'
+export type ScheduledDirection = 'after' | 'both'
+export type ScheduledRunStatus = 'success' | 'failed' | 'partial' | 'skipped'
+
+/** 一份要定时更新的未压缩 HTML 归档；批量归档对应总目录。 */
+export interface ScheduledArchive {
+  id: string
+  name: string
+  /** 仅用于显示。路径只能由原生文件夹对话框或任务记录选出。 */
+  path: string
+  batch: boolean
+}
+
 export interface ScheduledExport {
   id: string
   name: string
-  peer: {
-    chatType: number
-    peerUid: string
-    peerUin?: string
-    guildId: string
-  }
-  sessionName?: string
-  scheduleType: 'daily' | 'weekly' | 'monthly' | 'custom'
+  format: 'html'
+  scheduleType: ScheduleType
+  /** 自定义 5 段 Cron：分 时 日 月 周（本机时间）。 */
   cronExpression?: string
-  executeTime: string
-  timeRangeType: 'yesterday' | 'last-week' | 'last-month' | 'last-7-days' | 'last-30-days' | 'custom'
-  customTimeRange?: {
-    startTime: number
-    endTime: number
-  }
-  format: string
-  options: {
-    includeResourceLinks?: boolean
-    includeSystemMessages?: boolean
-    filterPureImageMessages?: boolean
-    prettyFormat?: boolean
-    preferGroupMemberName?: boolean
-    debugExport?: boolean
-    /** Issue #341: 仅保留元数据、跳过下载的资源类型 */
-    skipDownloadResourceTypes?: Array<'image' | 'video' | 'audio' | 'file'>
-    /** Issue #311: 自包含 HTML（资源 base64 内联）。 */
-    embedResourcesAsDataUri?: boolean
-  }
-  outputDir?: string
+  /** HH:MM，本机时间。 */
+  executeTime?: string
+  /** 每周执行日，0 = 周日。 */
+  dayOfWeek?: number
+  /** 每月执行日 1-31，超过当月天数时取最后一天。 */
+  dayOfMonth?: number
+  direction: ScheduledDirection
+  /** 更新前先重新连接并整理微信，生成新快照。 */
+  refreshSnapshot: boolean
+  archives: ScheduledArchive[]
+  accountName?: string
+  /** 当前连接的账号是否就是创建时的账号。 */
+  accountMatches: boolean
+  description: string
   enabled: boolean
   createdAt: string
   updatedAt: string
   lastRun?: string
+  lastStatus?: ScheduledRunStatus
   nextRun?: string
-  createdBy?: string
+}
+
+export interface ScheduledArchiveResult {
+  id: string
+  name: string
+  status: 'success' | 'failed'
+  added: number
+  count?: number
+  detail?: string
+  jobId?: string
 }
 
 export interface ScheduledExportHistory {
   id: string
   scheduledExportId: string
+  scheduleName: string
   executedAt: string
-  status: 'success' | 'failed' | 'partial'
-  messageCount?: number
-  filePath?: string
-  fileSize?: number
+  status: ScheduledRunStatus
+  trigger: 'schedule' | 'catch_up' | 'manual'
+  /** 本次新增的消息条数。 */
+  messageCount: number
+  snapshotRefreshed: boolean
+  archives: ScheduledArchiveResult[]
   error?: string
+  /** 毫秒 */
   duration: number
-  resourceSummary?: ExportResourceSummary
 }
 
+/** scheduled_save 的请求体；archives 里的 token 来自 choose_scheduled_archive 或 scheduled_task_archive。 */
 export interface CreateScheduledExportForm {
+  id?: string
   name: string
-  chatType: number
-  peerUid: string
-  peerUin?: string
-  sessionName: string
-  scheduleType: 'daily' | 'weekly' | 'monthly' | 'custom'
+  scheduleType: ScheduleType
   cronExpression?: string
-  executeTime: string
-  timeRangeType: 'yesterday' | 'last-week' | 'last-month' | 'last-7-days' | 'last-30-days' | 'custom'
-  customTimeRange?: {
-    startTime: number
-    endTime: number
-  }
-  format: string
+  executeTime?: string
+  dayOfWeek?: number
+  dayOfMonth?: number
+  direction: ScheduledDirection
+  refreshSnapshot: boolean
   enabled: boolean
-  outputDir?: string
-  includeResourceLinks?: boolean
-  includeSystemMessages?: boolean
-  filterPureImageMessages?: boolean
-  preferGroupMemberName?: boolean
-  debugExport?: boolean
-  /** Issue #341: 仅保留元数据、跳过下载的资源类型 */
-  skipDownloadResourceTypes?: Array<'image' | 'video' | 'audio' | 'file'>
-  /** Issue #646: 定时 HTML 导出把图片等资源 base64 内联，生成自包含单文件。 */
-  embedResourcesAsDataUri?: boolean
+  archives: Array<{token: string} | {id: string}>
+}
+
+export interface ScheduledArchivePick {
+  token: string
+  name: string
+  path: string
+  batch: boolean
+  sessions: number
+  count: number
 }
 
 export interface ScheduledExportsResponse {
   scheduledExports: ScheduledExport[]
+  history: ScheduledExportHistory[]
+  running: {id: string; name: string; stage: string; startedAt: string; trigger: string} | null
+  canCreate: boolean
+  now: string
 }
 
 // Chat History File Types

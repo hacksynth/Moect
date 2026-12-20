@@ -54,13 +54,14 @@ class Api:
                 elif action=='window_close':window.destroy()
                 elif action!='window_state':raise ValueError('不支持的窗口操作')
                 return {'result':{'maximized':self._frame.isMaximized()}}
-            if action in ('choose_archive','choose_output','choose_storage','choose_cache','choose_diagnostics','choose_incremental'):
+            if action in ('choose_archive','choose_output','choose_storage','choose_cache','choose_diagnostics','choose_incremental','choose_scheduled_archive'):
                 folders=window.create_file_dialog(webview.FileDialog.FOLDER)
                 if not folders:return {'result':{'cancelled':True}}
                 if action=='choose_output':
                     result=svc.set_export_directory(folders[0])
                 elif action=='choose_archive':result=svc.import_archive(folders[0])
                 elif action=='choose_incremental':result=svc.preview_incremental(folder=folders[0],request=payload.get('request'))
+                elif action=='choose_scheduled_archive':result=svc.scheduler.pick_folder(folders[0])
                 elif action=='choose_cache':result=svc.storage_job('storage_migrate', folders[0])
                 elif action=='choose_diagnostics':
                     from core.diagnostics import write_report
@@ -171,6 +172,7 @@ def main():
 
 def run_window(args, service):
     if args.demo:service.demo()
+    elif not args.smoke:service.start_scheduler()
     api=Api(service)
     window=webview.create_window('Moect · 聊天记录归档',(UI/'index.html').as_uri(),
         js_api=api,width=DEFAULT_SIZE[0],height=DEFAULT_SIZE[1],min_size=MIN_SIZE,frameless=True,

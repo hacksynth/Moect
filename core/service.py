@@ -35,6 +35,7 @@ from .archive_packaging import archive_files, public_options, update_options, ex
 from .diagnostics import ConnectionProblem, environment
 from .streaming import run_export_workers
 from . import incremental, storage
+from .scheduled import Scheduler
 from wx4 import WECHAT_TIME_ZONE
 from wx4.forward import build_forward
 from wx4.reader import Wx4Data
@@ -297,6 +298,7 @@ class Service:
         self._startup_reconnect_allowed = self.config['tutorials_seen']['app']==TUTORIAL_REVISION
         from .online import OnlineChannel
         self.online=OnlineChannel(self)
+        self.scheduler=Scheduler(self)
         if self._startup_storage_limit or self._storage_history_pending:
             self._schedule_storage_check(10)
 
@@ -1034,6 +1036,16 @@ class Service:
             if request and request == self._incremental.get('request'):
                 self._incremental = {}
 
+    def _inspect_incremental(self, library, folder, check):
+        # Shared by the interactive preview and scheduled updates.
+        with self.read_archive(library) as archive:
+            entry = incremental.locate(folder)
+            with self.lock:
+                if any(t['status'] in ('queued','running') and t.get('folder') == str(entry.parent)
+                       for t in self.config['tasks']):
+                    raise ValueError('这份归档正在更新，请在任务记录中查看进度。')
+            return incremental.inspect(entry, library, archive, check)
+
     def preview_incremental(self, job_id=None, *, folder=None, request=None):
         with self.lock:
             library = dict(self.library or {})
@@ -1052,13 +1064,7 @@ class Service:
             if self._closed or epoch != self._library_epoch or self._incremental.get('token') != token:
                 raise ValueError(incremental.STALE)
 
-        with self.read_archive(library) as archive:
-            entry = incremental.locate(folder)
-            with self.lock:
-                if any(t['status'] in ('queued','running') and t.get('folder') == str(entry.parent)
-                       for t in self.config['tasks']):
-                    raise ValueError('这份归档正在更新，请在任务记录中查看进度。')
-            plan = incremental.inspect(entry, library, archive, check)
+        plan = self._inspect_incremental(library, folder, check)
         result = incremental.preview(plan, token)
         with self.lock:
             check()
@@ -1076,6 +1082,11 @@ class Service:
             library = dict(self.library or {})
             if incremental.owner(library) != plan['account']:
                 raise ValueError(incremental.STALE)
+            return self._queue_incremental(plan, direction, library)
+
+    def _queue_incremental(self, plan, direction, library, **fields):
+        """Queue an update for an inspected plan. `fields` are extra task fields, e.g. `scheduled`."""
+        with self.lock:
             selected = incremental.selected(plan, direction)
             if not selected:
                 raise ValueError('当前快照在所选范围内没有新增消息。')
@@ -1086,7 +1097,7 @@ class Service:
                         for row in selected]
             details = dict(session_progress=children) if batch else dict(session=selected[0]['manifest']['session'])
             job = self._new_job('export', title, format='html', session_total=len(selected),
-                                folder=str(entry.parent), session_scope=plan['account'], **details)
+                                folder=str(entry.parent), session_scope=plan['account'], **details, **fields)
 
         def check():
             self._check(job)
@@ -1988,15 +1999,31 @@ class Service:
                   'notice_read':lambda:self.online.notice_read(payload),
                   'online_image':lambda:self.online.image(payload),
                   'update_download':self.online.download_update,
+                  'scheduled_list':self.scheduler.public,
+                  'scheduled_next':lambda:self.scheduler.next_preview(payload),
+                  'scheduled_save':lambda:self.scheduler.save_schedule(payload),
+                  'scheduled_toggle':lambda:self.scheduler.toggle(payload.get('id'), payload.get('enabled')),
+                  'scheduled_delete':lambda:self.scheduler.delete(payload.get('id')),
+                  'scheduled_run':lambda:self.scheduler.run_now(payload.get('id')),
+                  'scheduled_task_archive':lambda:self.scheduler.pick_task(payload.get('id')),
+                  'scheduled_clear_history':self.scheduler.clear_history,
                   'settings':lambda:self.settings(payload)}
         if action not in handlers: raise ValueError('不支持的操作')
         return handlers[action]()
+
+    def start_scheduler(self, delay=None):
+        """Desktop hosts only: run scheduled incremental updates while the window is open."""
+        if delay is None:
+            self.scheduler.start()
+        else:
+            self.scheduler.start(delay)
 
     def shutdown(self):
         with self.lock:
             if self._closed:
                 return
             self._closed=True
+            self.scheduler.stop()
             try:
                 if self._storage_timer is not None:
                     self._storage_timer.cancel()
