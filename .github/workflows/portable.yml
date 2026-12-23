@@ -1,0 +1,68 @@
+name: Portable build
+
+on:
+  push:
+    branches: [portable-build]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Python deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Build frontend
+        run: |
+          npm ci --prefix frontend
+          npm run build --prefix frontend
+      - name: Build runtime
+        run: python scripts/build.py
+      - name: Package portable zip
+        shell: python
+        run: |
+          import sys, hashlib
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          sys.path.insert(0, '.')
+          from core.version import VERSION
+          sha = __import__('subprocess').check_output(['git','rev-parse','--short','HEAD']).decode().strip()
+          runtime = Path('dist/Moect')
+          assert (runtime / 'Moect.exe').is_file()
+          out = Path('release'); out.mkdir(exist_ok=True)
+          name = f'Moect-{VERSION}-scheduled-{sha}-Windows-x64-portable.zip'
+          excluded = {'使用说明.md', '修复说明.md', 'THIRD_PARTY_NOTICES.md'}
+          with ZipFile(out / name, 'w', ZIP_DEFLATED, compresslevel=6) as z:
+              for p in sorted(runtime.rglob('*')):
+                  if p.is_file() and p.name not in excluded:
+                      z.write(p, 'Moect/' + p.relative_to(runtime).as_posix())
+              z.write('LICENSE', 'Moect/LICENSE')
+          digest = hashlib.sha256((out / name).read_bytes()).hexdigest()
+          (out / 'SHA256SUMS.txt').write_text(f'{digest}  {name}\n', encoding='utf-8')
+          print(name, (out / name).stat().st_size)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Moect-portable
+          path: release/*
+      - name: Publish prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          tag="portable-$(git rev-parse --short HEAD)"
+          gh release create "$tag" release/* --prerelease --target "$GITHUB_SHA" \
+            --title "Moect 便携版（定时增量更新） $tag" \
+            --notes "hacksynth/Moect fork 便携版，含定时增量更新。完整解压后运行 Moect.exe，保留同级 _internal 目录；需要系统已安装 WebView2。"
